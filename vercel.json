@@ -1,0 +1,14 @@
+{
+  "builds": [
+    {
+      "src": "auto_accept_bot.py",
+      "use": "@vercel/python"
+    }
+  ],
+  "routes": [
+    {
+      "src": "/.*",
+      "dest": "auto_accept_bot.py"
+    }
+  ]
+}
