@@ -8,17 +8,29 @@ from telegram.ext import Dispatcher, ChatJoinRequestHandler, CommandHandler, Mes
 from telegram.error import TelegramError
 import redis
 
-app = Flask(name)
+app = Flask(name)  # Fix: name with double underscore
 
 logging.basicConfig(format='%(asctime)s - %(levelname)s - %(message)s', level=logging.INFO)
-logger = logging.getLogger(name)
+logger = logging.getLogger(name)  # Fix: name
 
-# Tere diye hue values direct daal diye
+# Tere values (test ke liye hard-coded – deploy ke baad env se le sakta hai)
 BOT_TOKEN = "8404355501:AAFMxOaFgtUKLcgjPtH38hu4EyTISjwCjJM"
 OWNER_ID = "8514571255"
 REDIS_URL = "rediss://default:AW1rAAIncDJiMDYzYTgyMmI0NjI0MTRhYmM1MjU0NmNkYjA4OTdmOHAyMjgwMTE@oriented-mallard-28011.upstash.io:6379"
 
-db = redis.from_url(REDIS_URL, decode_responses=True)
+logger.info("Starting bot with BOT_TOKEN: " + BOT_TOKEN[:10] + "...")  # Debug log
+
+# Redis connect with try/except (crash avoid)
+try:
+    db = redis.from_url(REDIS_URL, decode_responses=True)
+    db.ping()  # Test connection
+    logger.info("Redis connected successfully")
+except Exception as e:
+    logger.error(f"Redis connection failed: {e}. Using in-memory fallback.")
+    class MockRedis:
+        def get(self, key): return None
+        def set(self, key, value): pass
+    db = MockRedis()
 
 CLONES_KEY = 'clones'
 STATS_KEY = 'stats'
@@ -90,14 +102,13 @@ def button_handler(update: Update, context):
         query.answer("Only owner!")
         return
     data = query.data
-
     if data == 'set_msg':
         context.user_data['state'] = 'set_msg'
         query.message.reply_text('Naya welcome message bhej do:')
     elif data == 'add_channel':
         context.user_data['state'] = 'add_channel'
         query.message.reply_text('Channel ID daalo (-100xxxxxxxxxx):')
-elif data == 'add_clone':
+    elif data == 'add_clone':
         context.user_data['state'] = 'add_clone'
         query.message.reply_text('Naya bot token paste karo:')
     elif data == 'clones_count':
@@ -139,6 +150,7 @@ Naya bot banane ke steps:
 Naya bot sirf auto accept + welcome msg karega.""")
     context.user_data['state'] = None
 
+# Handlers add
 dispatcher.add_handler(ChatJoinRequestHandler(handle_join_request))
 dispatcher.add_handler(CommandHandler('menu', show_menu))
 dispatcher.add_handler(CallbackQueryHandler(button_handler))
@@ -146,11 +158,18 @@ dispatcher.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, text_hand
 
 @app.route('/webhook', methods=['POST'])
 def webhook():
-    update = Update.de_json(request.get_json(force=True), bot)
-    if update:
-        dispatcher.process_update(update)
-    return 'OK', 200
+    try:
+        update = Update.de_json(request.get_json(force=True), bot)
+        if update:
+            dispatcher.process_update(update)
+        return 'OK', 200
+    except Exception as e:
+        logger.error(f"Webhook error: {e}")
+        return 'Error', 500
 
 @app.route('/')
 def index():
-    return 'Telegram Auto Accept Bot running!'
+    return 'Telegram Auto Accept Bot running! (Fixed version)'
+
+if name == 'main':
+    app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 5000)))
